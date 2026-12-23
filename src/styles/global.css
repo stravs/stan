@@ -1,49 +1,37 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source('../');
 
+@custom-variant desk (@media (min-width: 901px) and (min-height: 640px));
+
+@theme inline {
+  --font-sans: var(--font-overpass);
+}
 @theme {
-	--font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-	--color-river-50: #eef7f6;
-	--color-river-100: #d3ebe8;
-	--color-river-600: #0f6b66;
-	--color-river-700: #0b5551;
-	--color-river-900: #0a3533;
-}
-
-/* Shared by .astro and .svelte files, so controls look the same in both. */
-@utility btn {
-	@apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg bg-river-600 px-4 font-semibold text-white hover:bg-river-700 disabled:cursor-wait disabled:opacity-50 md:min-h-10;
-}
-@utility btn-plain {
-	@apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border border-stone-400 bg-white px-4 font-semibold text-stone-900 hover:bg-stone-100 disabled:cursor-wait disabled:opacity-50 md:min-h-10;
-}
-@utility field {
-	@apply block min-h-12 w-full rounded-lg border border-stone-400 bg-white px-3 py-2 text-base font-normal text-stone-900 md:min-h-10;
-}
-@utility label {
-	@apply block space-y-1 text-sm font-semibold text-stone-700;
-}
-@utility check {
-	@apply flex min-h-12 items-center gap-2 font-medium md:min-h-10;
-}
-@utility panel {
-	@apply rounded-xl border border-stone-300 bg-white p-4;
-}
-@utility alert {
-	@apply rounded-lg border border-red-700 bg-red-50 px-3 py-2 font-semibold text-red-900;
-}
-@utility warn {
-	@apply rounded-lg border border-amber-600 bg-amber-50 px-3 py-2 font-medium text-amber-950;
-}
-@utility tag {
-	@apply inline-block rounded-md bg-stone-200 px-2 py-0.5 text-sm font-semibold text-stone-800;
-}
-@utility tag-warn {
-	@apply inline-block rounded-md bg-amber-300 px-2 py-0.5 text-sm font-semibold text-amber-950;
-}
-
-@layer base {
-	:focus-visible {
-		outline: 3px solid var(--color-river-600);
-		outline-offset: 2px;
-	}
+  --color-bg: light-dark(#ffffff, #0c2326);
+  --color-ink: light-dark(#10292b, #eef7f5);
+  --color-soft: light-dark(#4a6163, #a9c3c2);
+  --color-line: light-dark(#c6d6d5, #2c4a4d);
+  --color-wash: light-dark(#e2f4f3, #12353a);
+  --color-on: light-dark(#075e66, #8fe3e1);
+  --color-onink: light-dark(#ffffff, #08282b);
+  --color-water: #0e8f97;
+  --color-deep: #075e66;
+  --color-night: #10292b;
+  --color-red: #d3261c;
+  --ease-ride: cubic-bezier(0.45, 0.05, 0.3, 1);
+  --animate-bob: bob 2.6s ease-in-out infinite;
+  --animate-flow: flow 3.5s linear infinite;
+  --animate-fire: fire 0.7s ease-in-out infinite alternate;
+  --animate-drop: drop 0.25s ease-out;
+  @keyframes bob {
+    50% { transform: translateY(calc(-3px * var(--w, 1))) rotate(calc(-1.6deg * var(--w, 1))); }
+  }
+  @keyframes flow {
+    to { transform: translateX(80px); }
+  }
+  @keyframes fire {
+    to { transform: scale(0.9, 1.12); }
+  }
+  @keyframes drop {
+    from { transform: translateY(-14px) scale(1.06); opacity: 0; }
+  }
 }
