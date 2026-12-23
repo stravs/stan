@@ -19,7 +19,8 @@ const LAST = STOPS.length - 1,
 const KEY = 'dan-na-reki-2',
   $ = (s) => document.querySelector(s);
 let rec = {},
-  page = 0,
+  page = null,
+  resumePage = null,
   at = 0;
 try {
   rec = JSON.parse(localStorage.getItem(KEY)) || {};
@@ -27,7 +28,9 @@ try {
   const index = STOPS.findIndex((s) => s.id === saved);
   // Older saves used numeric pages, including separate AI and priorities screens.
   const legacy = [0, 1, 2, 3, 4, 5, LAST, LAST - 1, LAST, SENT];
-  page = saved === 'sent' ? SENT : index >= 0 ? index : (legacy[Number(saved)] ?? 0);
+  if (saved !== null || Object.keys(rec).length) {
+    resumePage = saved === 'sent' ? SENT : index >= 0 ? index : (legacy[Number(saved)] ?? 0);
+  }
 } catch {}
 const keep = () => {
   try {
@@ -161,7 +164,7 @@ function camera(){
   $('#world').style.transform=front.style.transform=`translate3d(${mid-(x-W0)*s}px,0,0)`;
   $('#far').style.transform=`translate3d(${-(300+at*260)*s}px,0,0)`;
   document.querySelectorAll('.sign').forEach((b,i)=>{
-    b.hidden=page===SENT||sc.clientHeight<194||(i===LAST&&sc.clientWidth<600);
+    b.hidden=page===null||page===SENT||sc.clientHeight<194||(i===LAST&&sc.clientWidth<600);
     const offset=i===LAST?345:170;
     const edge=mid-b.offsetWidth/2-8;
     b.style.left=(X(i)-W0)*s+Math.min(offset*s,edge)+'px';
@@ -336,6 +339,22 @@ function finish() {
       h('div', { class: 'ml-auto max-sm:w-full max-sm:[&>button]:w-full' }, send),
     ),
     msg,
+  );
+}
+
+function welcome() {
+  return h(
+    'section',
+    { class: 'mx-auto max-w-[50ch] space-y-5 text-lg' },
+    eyebrow('Dan na reki'),
+    heading('Yo'),
+    h('p', {}, 'Preden se dobiva, me zanima, kako pri vas poteka en dan na reki. Začniva pri prvi rezervaciji in poglejva, kje ti gre največ časa in živcev.'),
+    h('p', {}, 'Kakšno vprašanje lahko tudi preskočiš. Pošlješ pa na koncu.'),
+    button(
+      resumePage === SENT ? 'Poglej poslane odgovore' : resumePage === null ? 'Pa začniva' : 'Nadaljuj',
+      () => go(resumePage === SENT ? LAST : (resumePage ?? 0)),
+      PRIMARY,
+    ),
   );
 }
 
@@ -516,4 +535,8 @@ addEventListener('keydown',e=>{
 });
 const ro=new ResizeObserver(()=>{camera();profile()});ro.observe($('#scene'));
 
-signs();water();go(page);
+signs();
+water();
+$('#front').inert = true;
+camera();
+$('#panel').replaceChildren(welcome());
