@@ -1,0 +1,39 @@
+---
+import type { Duty } from '../db/schema';
+
+interface Props {
+	departureId: string;
+	duty: Duty;
+	assigned: { userId: string }[];
+	options: { id: string; name: string }[];
+	/** IDs of people marked unavailable that day. */
+	off: Set<string>;
+	/** Nobody drives back yet, so offer to use the same drivers. */
+	offerBack?: boolean;
+}
+const { departureId, duty, assigned, options, off, offerBack = false } = Astro.props;
+---
+
+{options.length === 0 && <p class="text-stone-700">Nobody to choose from. Add people in Settings.</p>}
+{
+	options.length > 0 && (
+		<form method="post" data-action="departures.setStaff">
+			<input type="hidden" name="id" value={departureId} />
+			<input type="hidden" name="duty" value={duty} />
+			{options.map((s) => (
+				<label class="check">
+					<input type="checkbox" class="size-5" name="staffIds" value={s.id} data-list checked={assigned.some((a) => a.userId === s.id)} />
+					{s.name}
+					{off.has(s.id) && <span class="tag-warn">Unavailable</span>}
+				</label>
+			))}
+			{duty === 'driver_out' && offerBack && (
+				<label class="check border-t border-stone-200">
+					<input type="checkbox" class="size-5" name="alsoBack" checked />
+					Same for the way back
+				</label>
+			)}
+			<button class="btn-plain mt-2">Save {duty === 'guide' ? 'guides' : 'drivers'}</button>
+		</form>
+	)
+}

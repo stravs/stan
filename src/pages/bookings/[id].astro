@@ -1,0 +1,127 @@
+---
+import { asc } from 'drizzle-orm';
+import BookingForm from '../../components/BookingForm.svelte';
+import ParticipantEditor from '../../components/ParticipantEditor.svelte';
+import PickupFields from '../../components/PickupFields.astro';
+import { db } from '../../db/client';
+import { activities, channels } from '../../db/schema';
+import { getBookingDetail, missingCount } from '../../domain/bookings';
+import Layout from '../../layouts/Layout.astro';
+import { formatDate, formatTimestamp, today } from '../../lib/dates';
+import { formatMoney, paymentStatus } from '../../lib/money';
+
+const { booking, participants, pickups, history, departure, activity } = await getBookingDetail(db, Astro.params.id!);
+const [activityList, channelList] = await Promise.all([
+	db.select().from(activities).orderBy(asc(activities.name)),
+	db.select().from(channels).orderBy(asc(channels.name)),
+]);
+const open = booking.status === 'inquiry' || booking.status === 'confirmed';
+const missing = activity && booking.status === 'confirmed' ? missingCount(activity, booking.pax, participants) : 0;
+const show = (value: unknown) => (value === null || value === '' ? 'empty' : String(value));
+const describe = (changes: Record<string, unknown>) =>
+	Object.entries(changes)
+		.map(([key, value]) => {
+			if (key === 'created') return 'created';
+			if (key === 'participantsSaved') return `participants saved (${value})`;
+			if (key === 'departureId') return 'moved to another departure';
+			return Array.isArray(value) ? `${key.replace('Cents', ' (cents)')}: ${show(value[0])} → ${show(value[1])}` : key;
+		})
+		.join(', ');
+---
+
+<Layout title={booking.contactName}>
+	<header class="flex flex-wrap items-center gap-2">
+		<div class="min-w-0 flex-1">
+			<h1 class="text-2xl font-bold">{booking.contactName} · {booking.pax}</h1>
+			{departure && activity && <p><a class="underline" href={`/departures/${departure.id}`}>{formatDate(departure.date)} {departure.startTime} {activity.name}</a></p>}
+			<p class="flex flex-wrap gap-1">
+				<span class="tag">{booking.status}</span>
+				<span class="tag">{paymentStatus(booking)}{booking.totalCents > booking.paidCents && `, ${formatMoney(booking.totalCents - booking.paidCents)} due`}</span>
+				{missing > 0 && <span class="tag-warn">{missing} missing details</span>}
+				{booking.status === 'confirmed' && !booking.contactPhone && <span class="tag-warn">No phone</span>}
+				{booking.status === 'confirmed' && departure?.status === 'cancelled' && <span class="tag-warn">Departure cancelled</span>}
+			</p>
+		</div>
+		{booking.contactPhone && <a class="btn-plain" href={`tel:${booking.contactPhone.replace(/[^\d+]/g, '')}`}>Call</a>}
+	</header>
+
+	{
+		open ? (
+			<BookingForm
+				client:load
+				activities={activityList}
+				channels={channelList.filter((c) => c.active || c.id === booking.channelId)}
+				date={departure?.date ?? booking.requestedDate ?? today()}
+				booking={{ ...booking, updatedAt: booking.updatedAt.getTime() }}
+			/>
+		) : (
+			<p class="panel">{booking.notes || 'No notes.'}</p>
+		)
+	}
+
+	<div class="flex flex-wrap gap-2">
+		{
+			(booking.status === 'inquiry' ? [['closed', 'Close inquiry']] : booking.status === 'confirmed' ? [['cancelled', 'Cancel booking']] : [['inquiry', 'Reopen as inquiry']]).map(([status, label]) => (
+				<form method="post" data-action="bookings.setStatus">
+					<input type="hidden" name="id" value={booking.id} />
+					<input type="hidden" name="status" value={status} />
+					<button class="btn-plain">{label}</button>
+				</form>
+			))
+		}
+	</div>
+
+	{
+		booking.status === 'confirmed' && activity && (
+			<>
+				<section class="panel space-y-3">
+					<h2 class="text-lg font-bold">Participants</h2>
+					<ParticipantEditor
+						client:load
+						bookingId={booking.id}
+						pax={booking.pax}
+						participants={participants}
+						needs={{ shoeSize: activity.needsShoeSize, height: activity.needsHeight, weight: activity.needsWeight }}
+					/>
+				</section>
+				<section class="panel space-y-3">
+					<h2 class="text-lg font-bold">Pickup and drop-off</h2>
+					{!pickups.some((p) => p.status !== 'cancelled') && (departure?.meetingPoint ? <p>Comes to the meeting point: {departure.meetingPoint}</p> : <p class="warn">No pickup place yet.</p>)}
+					{pickups.map((p) => (
+						<details class="border-b border-stone-200 pb-3" open={p.needsReview && p.status === 'scheduled'}>
+							<summary class="min-h-11 cursor-pointer py-2 font-semibold">
+								{p.time} {p.location}{p.dropoff && ` → back to ${p.dropoff}`} · {p.pax} · {p.status}
+								{p.needsReview && p.status === 'scheduled' && <span class="tag-warn">Check the time</span>}
+							</summary>
+							<form method="post" data-action="pickups.update" class="space-y-3">
+								<input type="hidden" name="id" value={p.id} />
+								<PickupFields pickup={p} />
+								<button class="btn">Save pickup</button>
+							</form>
+							<form method="post" data-action="pickups.setStatus" class="mt-2">
+								<input type="hidden" name="id" value={p.id} />
+								<input type="hidden" name="status" value={p.status === 'cancelled' ? 'scheduled' : 'cancelled'} />
+								<button class="btn-plain">{p.status === 'cancelled' ? 'Restore pickup' : 'Cancel pickup'}</button>
+							</form>
+						</details>
+					))}
+					<details>
+						<summary class="min-h-11 cursor-pointer py-2 font-semibold text-river-700">+ Add pickup</summary>
+						<form method="post" data-action="pickups.create" class="space-y-3">
+							<input type="hidden" name="bookingId" value={booking.id} />
+							<PickupFields pickup={{ pax: booking.pax }} />
+							<button class="btn">Add pickup</button>
+						</form>
+					</details>
+				</section>
+			</>
+		)
+	}
+
+	<details class="panel">
+		<summary class="cursor-pointer font-bold">History</summary>
+		<ul class="mt-2 space-y-1 text-sm">
+			{history.map((h) => <li><strong>{formatTimestamp(h.at)}</strong> {h.user}: {describe(h.changes)}</li>)}
+		</ul>
+	</details>
+</Layout>

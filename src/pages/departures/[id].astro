@@ -1,0 +1,165 @@
+---
+import { eq } from 'drizzle-orm';
+import StaffPicker from '../../components/StaffPicker.astro';
+import TransferCard from '../../components/TransferCard.astro';
+import { db } from '../../db/client';
+import { activities } from '../../db/schema';
+import { missingCount } from '../../domain/bookings';
+import { getDeparture, getManifest, getSchedule, worksOn } from '../../domain/departures';
+import { DomainError } from '../../domain/errors';
+import { canManage } from '../../domain/permissions';
+import { findConflicts, listAvailability, listStaff } from '../../domain/staff';
+import Layout from '../../layouts/Layout.astro';
+import { formatDate } from '../../lib/dates';
+
+const user = Astro.locals.user;
+const manager = canManage(user);
+const { date } = await getDeparture(db, Astro.params.id!);
+const day = await getSchedule(db, date, date);
+const d = day.find((row) => row.id === Astro.params.id)!;
+
+const guiding = d.guides.some((s) => s.userId === user.id);
+const driving = d.transfers.some((t) => t.drivers.some((s) => s.userId === user.id));
+if (!manager && !guiding && !driving) throw new DomainError('FORBIDDEN', 'You are not assigned to this departure.');
+
+// Participant details go only to managers and guides. Customer phone numbers only to managers;
+// drivers get the ones on their own transfers.
+const showPeople = manager || guiding;
+const [activity, manifest, staff, days] = await Promise.all([
+	db.select().from(activities).where(eq(activities.id, d.activityId)).get(),
+	showPeople ? getManifest(db, d.id) : [],
+	manager ? listStaff(db) : [],
+	manager ? listAvailability(db, date, date) : [],
+]);
+const off = new Set(days.filter((a) => !a.available).map((a) => a.userId));
+const conflicts = findConflicts(day, days).filter((c) => worksOn(d, c.userId));
+
+const sizes = Object.entries(Object.groupBy(manifest.flatMap((b) => b.participants).filter((p) => p.shoeSize), (p) => p.shoeSize)).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }));
+---
+
+<Layout title={d.activity}>
+	<header>
+		<p><a href={`/?date=${date}`} class="underline">{formatDate(date)}</a></p>
+		<h1 class="text-2xl font-bold">{d.startTime} {d.activity}</h1>
+		<p class="text-stone-700">{d.pax} of {d.capacity} places taken · until {d.endTime}{d.isPrivate && ' · private group'}</p>
+		{d.meetingPoint && <p><a class="font-semibold text-river-700 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(d.meetingPoint)}`}>{d.meetingPoint}</a></p>}
+	</header>
+	{d.status === 'cancelled' && <p class="warn">This departure is cancelled.{manager && manifest.length > 0 && ' Open each booking below to move or cancel it.'}</p>}
+	{d.notes && <p class="panel font-medium whitespace-pre-line">{d.notes}</p>}
+	{conflicts.map((c) => <p class="warn">{c.message}</p>)}
+
+	{
+		manager ? (
+			<section class="panel">
+				<h2 class="font-bold">Guides</h2>
+				<StaffPicker departureId={d.id} duty="guide" assigned={d.guides} options={staff.filter((s) => s.isGuide)} off={off} />
+			</section>
+		) : (
+			<p class="panel"><strong>Guides:</strong> {d.guides.map((s) => s.name).join(', ') || 'none yet'}</p>
+		)
+	}
+
+	<section class="space-y-3">
+		<h2 class="text-lg font-bold">Transfers</h2>
+		<div class="grid items-start gap-3 lg:grid-cols-2">
+			{
+				d.transfers.map((t) => (
+					<TransferCard
+						departure={d}
+						transfer={t}
+						canCall={manager || t.drivers.some((s) => s.userId === user.id)}
+						manage={manager ? { drivers: staff.filter((s) => s.isDriver), off } : undefined}
+					/>
+				))
+			}
+		</div>
+	</section>
+
+	{
+		showPeople && (
+			<section class="space-y-3">
+				<div class="flex items-center justify-between gap-2">
+					<h2 class="text-lg font-bold">Participants</h2>
+					{manager && d.status === 'scheduled' && <a href={`/bookings/new?departure=${d.id}&date=${date}`} class="btn">+ Reservation</a>}
+				</div>
+				{sizes.length > 0 && (
+					<p class="panel">
+						<strong>Shoes:</strong> {sizes.map(([size, people]) => `${size} ×${people!.length}`).join(', ')}
+					</p>
+				)}
+				{manifest.length === 0 && <p class="text-stone-700">No bookings yet.</p>}
+				{manifest.map((b) => {
+					const missing = missingCount(activity!, b.pax, b.participants);
+					return (
+						<article class="panel space-y-2">
+							<div class="flex items-center justify-between gap-2">
+								<h3 class="font-bold">{manager ? <a class="underline" href={`/bookings/${b.id}`}>{b.contactName}</a> : b.contactName} · {b.pax}</h3>
+								{missing > 0 && <span class="tag-warn">{missing} missing details</span>}
+								{manager && b.contactPhone && <a class="btn-plain" href={`tel:${b.contactPhone.replace(/[^\d+]/g, '')}`}>Call</a>}
+							</div>
+							{b.notes && <p class="font-medium">{b.notes}</p>}
+							{b.participants.length > 0 && (
+								<ul class="divide-y divide-stone-200">
+									{b.participants.map((p, i) => (
+										<li class="flex flex-wrap gap-x-4 py-1">
+											<span class="min-w-32 flex-1">{p.name || `Person ${i + 1}`}</span>
+											{p.shoeSize && <span>shoe {p.shoeSize}</span>}
+											{p.heightCm && <span>{p.heightCm} cm</span>}
+											{p.weightKg && <span>{p.weightKg} kg</span>}
+											{p.notes && <span class="w-full text-sm">{p.notes}</span>}
+										</li>
+									))}
+								</ul>
+							)}
+						</article>
+					);
+				})}
+			</section>
+		)
+	}
+
+	{
+		manager && (
+			<details class="panel">
+				<summary class="cursor-pointer font-bold">Edit departure</summary>
+				<form method="post" data-action="departures.update" class="mt-4 space-y-4">
+					<input type="hidden" name="id" value={d.id} />
+					<div class="grid gap-4 sm:grid-cols-2">
+						<label class="label">Date<input type="date" name="date" class="field" value={d.date} required /></label>
+						<label class="label">Places<input type="number" min="1" name="capacity" class="field" value={d.capacity} required /></label>
+						<label class="label">Start<input type="time" name="startTime" class="field" value={d.startTime} required /></label>
+						<label class="label">End<input type="time" name="endTime" class="field" value={d.endTime} required /></label>
+						<label class="label">Van leaves Bled<input type="time" name="outTime" class="field" value={d.outTime} required /></label>
+						<label class="label">Van leaves for the way back<input type="time" name="backTime" class="field" value={d.backTime} required /></label>
+					</div>
+					<label class="label">Meeting point in Bled, for people without a pickup<input name="meetingPoint" class="field" value={d.meetingPoint} /></label>
+					<label class="label">Notes<textarea name="notes" rows="3" class="field">{d.notes}</textarea></label>
+					<label class="check"><input type="checkbox" class="size-5" name="isPrivate" checked={d.isPrivate} />Private group</label>
+					<button class="btn">Save</button>
+				</form>
+				<form method="post" data-action="departures.setStatus" class="mt-4 border-t border-stone-300 pt-4">
+					<input type="hidden" name="id" value={d.id} />
+					<input type="hidden" name="status" value={d.status === 'scheduled' ? 'cancelled' : 'scheduled'} />
+					<button class="btn-plain">{d.status === 'scheduled' ? 'Cancel this departure' : 'Restore this departure'}</button>
+				</form>
+			</details>
+		)
+	}
+</Layout>
+
+<script>
+	// Moving the start moves the other times with it, so the admin sees and can correct them.
+	const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+	const start = document.querySelector<HTMLInputElement>('input[name=startTime]');
+	let before = start?.value ?? '';
+	start?.addEventListener('change', () => {
+		if (!start.value) return;
+		const shift = minutes(start.value) - minutes(before);
+		before = start.value;
+		for (const name of ['endTime', 'outTime', 'backTime']) {
+			const field = document.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
+			const time = Math.min(Math.max(minutes(field.value) + shift, 0), 24 * 60 - 1);
+			field.value = `${String(Math.floor(time / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
+		}
+	});
+</script>

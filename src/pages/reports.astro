@@ -1,0 +1,40 @@
+---
+import { db } from '../db/client';
+import { REPORT_GROUPS, revenueReport } from '../domain/reports';
+import Layout from '../layouts/Layout.astro';
+import { dateParam, monthRange, today } from '../lib/dates';
+import { formatMoney } from '../lib/money';
+
+const params = Astro.url.searchParams;
+const month = monthRange(today());
+const from = dateParam(params.get('from'), month.from);
+const to = dateParam(params.get('to'), month.to);
+const group = REPORT_GROUPS.find((g) => g === params.get('group')) ?? 'activity';
+const names = { activity: 'Activity', channel: 'Source', departure: 'Departure', month: 'Month' };
+const rows = await revenueReport(db, from, to, group);
+const keys = ['bookings', 'pax', 'totalCents', 'paidCents', 'outstandingCents', 'commissionCents'] as const;
+const total = Object.fromEntries(keys.map((key) => [key, rows.reduce((sum, r) => sum + r[key], 0)])) as Record<(typeof keys)[number], number>;
+const cell = (row: Record<(typeof keys)[number], number>, key: (typeof keys)[number]) => (key.endsWith('Cents') ? formatMoney(row[key]) : row[key]);
+---
+
+<Layout title="Reports">
+	<h1 class="text-xl font-bold">Revenue</h1>
+	<form method="get" class="grid grid-cols-2 items-end gap-2 md:flex">
+		<label class="label">From<input type="date" name="from" value={from} class="field" /></label>
+		<label class="label">To<input type="date" name="to" value={to} class="field" /></label>
+		<label class="label">By<select name="group" class="field">{REPORT_GROUPS.map((g) => <option value={g} selected={g === group}>{names[g]}</option>)}</select></label>
+		<button class="btn">Show</button>
+	</form>
+	<p class="text-stone-700">Confirmed bookings, by departure date.</p>
+	<div class="overflow-x-auto rounded-xl border border-stone-300 bg-white">
+		<table class="w-full text-right tabular-nums">
+			<thead class="bg-stone-200 text-sm">
+				<tr><th class="p-2 text-left">{names[group]}</th><th class="p-2">Bookings</th><th class="p-2">People</th><th class="p-2">Total</th><th class="p-2">Paid</th><th class="p-2">Due</th><th class="p-2">Commission</th></tr>
+			</thead>
+			<tbody>
+				{rows.map((r) => <tr class="border-t border-stone-200"><th class="p-2 text-left font-medium">{r.label}</th>{keys.map((key) => <td class="p-2">{cell(r, key)}</td>)}</tr>)}
+			</tbody>
+			<tfoot><tr class="border-t-2 border-stone-400 font-bold"><th class="p-2 text-left">Total</th>{keys.map((key) => <td class="p-2">{cell(total, key)}</td>)}</tr></tfoot>
+		</table>
+	</div>
+</Layout>

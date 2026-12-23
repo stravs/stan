@@ -1,0 +1,42 @@
+---
+import { asc, desc } from 'drizzle-orm';
+import { db } from '../db/client';
+import { activities } from '../db/schema';
+import Layout from '../layouts/Layout.astro';
+import { centsToInput } from '../lib/money';
+
+const list = await db.select().from(activities).orderBy(desc(activities.active), asc(activities.name));
+const needs = [['needsName', 'Name'], ['needsShoeSize', 'Shoe size'], ['needsHeight', 'Height'], ['needsWeight', 'Weight']] as const;
+---
+
+<Layout title="Activities">
+	<h1 class="text-xl font-bold">Activities</h1>
+	{
+		[...list, undefined].map((a) => (
+			<details class="panel" open={list.length === 0}>
+				<summary class="min-h-11 cursor-pointer py-2 font-bold">{a ? a.name : '+ New activity'} {a && !a.active && <span class="tag">Inactive</span>}</summary>
+				<form method="post" data-action="activities.save" class="space-y-3">
+					<input type="hidden" name="id" value={a?.id ?? ''} />
+					<div class="grid gap-3 sm:grid-cols-2">
+						<label class="label">Name<input name="name" class="field" value={a?.name} required /></label>
+						<label class="label">Meeting point in Bled, for people without a pickup<input name="meetingPoint" class="field" value={a?.meetingPoint} /></label>
+						<label class="label">Duration in minutes, from leaving Bled to being back<input type="number" name="durationMin" min="5" class="field" value={a?.durationMin ?? 180} required /></label>
+						<label class="label">Usual places<input type="number" name="defaultCapacity" min="1" class="field" value={a?.defaultCapacity ?? 16} required /></label>
+						<label class="label">Price per person €<input name="defaultPriceCents" inputmode="decimal" class="field" value={centsToInput(a?.defaultPriceCents ?? 0)} /></label>
+						<label class="label">Drive one way, minutes<input type="number" name="transferMin" min="1" class="field" value={a?.transferMin ?? 20} required /></label>
+						<label class="label">Activity starts at<input name="startPlace" class="field" value={a?.startPlace} placeholder="Transfer there ends here" /></label>
+						<label class="label">Activity finishes at<input name="finishPlace" class="field" value={a?.finishPlace} placeholder="Transfer back starts here" /></label>
+					</div>
+					<fieldset>
+						<legend class="label">Details needed from each participant</legend>
+						<div class="flex flex-wrap gap-4">
+							{needs.map(([key, label]) => <label class="check"><input type="checkbox" class="size-5" name={key} checked={a?.[key]} />{label}</label>)}
+						</div>
+					</fieldset>
+					<label class="check"><input type="checkbox" class="size-5" name="active" checked={a?.active ?? true} />Active</label>
+					<button class="btn">Save</button>
+				</form>
+			</details>
+		))
+	}
+</Layout>

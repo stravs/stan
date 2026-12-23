@@ -1,0 +1,104 @@
+---
+import DayNav from '../components/DayNav.astro';
+import DepartureCard from '../components/DepartureCard.astro';
+import { db } from '../db/client';
+import { getSchedule, missingPickup, type ScheduledDeparture, worksOn } from '../domain/departures';
+import { canManage } from '../domain/permissions';
+import { findConflicts, listAvailability } from '../domain/staff';
+import Layout from '../layouts/Layout.astro';
+import { addDays, dateParam, dateRange, formatDate, monthRange, today, weekStart } from '../lib/dates';
+
+const user = Astro.locals.user;
+const manager = canManage(user);
+const view = ['day', 'month'].includes(Astro.url.searchParams.get('view') ?? '') ? Astro.url.searchParams.get('view')! : 'week';
+const date = dateParam(Astro.url.searchParams.get('date'));
+
+const month = monthRange(date);
+const range = view === 'day' ? { from: date, to: date } : view === 'week' ? { from: weekStart(date), to: addDays(weekStart(date), 6) } : month;
+const schedule = await getSchedule(db, range.from, range.to);
+const conflicts = manager ? findConflicts(schedule, await listAvailability(db, range.from, range.to)) : [];
+const byDay = Map.groupBy(schedule, (d) => d.date);
+const days = dateRange(view === 'month' ? weekStart(range.from) : range.from, range.to);
+
+const mayOpen = (d: ScheduledDeparture) => manager || worksOn(d, user.id);
+const active = (day: string) => (byDay.get(day) ?? []).filter((d) => d.status === 'scheduled');
+const problems = (day: string) =>
+	active(day).filter((d) => (d.pax > 0 && (!d.guides.length || d.transfers.some((t) => !t.drivers.length))) || missingPickup(d) > 0).length + conflicts.filter((c) => c.date === day).length;
+const label =
+	view === 'month'
+		? formatDate(date, { month: 'long', year: 'numeric' })
+		: view === 'week'
+			? `${formatDate(range.from, { day: 'numeric', month: 'short' })} – ${formatDate(range.to, { day: 'numeric', month: 'short' })}`
+			: undefined;
+// Month steps go through the middle of the month, so 28 to 31 days always land in the next one.
+const anchor = view === 'month' ? `${date.slice(0, 7)}-15` : date;
+---
+
+<Layout title="Calendar" wide>
+	<DayNav date={anchor} step={view === 'month' ? 30 : view === 'week' ? 7 : 1} label={label} params={{ view }} />
+	<div class="flex flex-wrap gap-2">
+		{['day', 'week', 'month'].map((v) => <a href={`?view=${v}&date=${date}`} class:list={['btn-plain flex-1 capitalize', v === view && 'border-river-600 bg-river-100']}>{v}</a>)}
+		{manager && <a href={`/departures/new?date=${date}`} class="btn">+ Departures</a>}
+	</div>
+	{
+		conflicts.length > 0 && (
+			<details class="warn">
+				<summary class="min-h-8 cursor-pointer font-bold">Staff conflicts ({conflicts.length})</summary>
+				<ul>{conflicts.map((c) => <li>{formatDate(c.date)}: {c.message}</li>)}</ul>
+			</details>
+		)
+	}
+
+	{
+		view === 'month' ? (
+			<div class="grid grid-cols-7 gap-1">
+				{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <p class="text-center text-sm font-semibold">{d}</p>)}
+				{days.map((day) => {
+					const list = active(day);
+					return day < range.from ? (
+						<span />
+					) : (
+						<a href={`?view=day&date=${day}`} class:list={['min-h-16 rounded-lg border bg-white p-1 text-sm hover:border-river-600', day === today() ? 'border-2 border-river-600' : 'border-stone-300']}>
+							<span class="font-bold">{Number(day.slice(8))}</span>
+							{list.length > 0 && <span class="block">{list.length} dep.</span>}
+							{list.length > 0 && <span class="block">{list.reduce((sum, d) => sum + d.pax, 0)} ppl</span>}
+							{problems(day) > 0 && <span class="tag-warn px-1">{problems(day)}!</span>}
+						</a>
+					);
+				})}
+			</div>
+		) : view === 'week' ? (
+			<div class="grid gap-3 lg:grid-cols-7">
+				{days.map((day) => (
+					<section class="min-w-0 space-y-2">
+						<h2 class:list={['font-bold', day === today() && 'text-river-700 underline']}>
+							<a href={`?view=day&date=${day}`}>{formatDate(day)}</a>
+						</h2>
+						{!byDay.has(day) && <p class="text-sm text-stone-600">No departures</p>}
+						{(byDay.get(day) ?? []).map((d) => {
+							const Tag = mayOpen(d) ? 'a' : 'div';
+							const cancelled = d.status === 'cancelled';
+							return (
+								<Tag href={mayOpen(d) ? `/departures/${d.id}` : undefined} class:list={['block rounded-lg border border-stone-300 bg-white p-2 text-sm', cancelled && 'line-through opacity-60']}>
+									<strong>{d.startTime}</strong> {d.activity}
+									<span class="block">{d.pax}/{d.capacity} people</span>
+									{d.guides.length > 0 && <span class="block">G: {d.guides.map((s) => s.name).join(', ')}</span>}
+									{d.transfers.map((t) => t.drivers.length > 0 && <span class="block">{t.label}: {t.drivers.map((s) => s.name).join(', ')}</span>)}
+									{d.pickups.length > 0 && <span class="block">Pickups: {d.pickups.length}</span>}
+									{!cancelled && d.pax > 0 && !d.guides.length && <span class="tag-warn">No guide</span>}
+									{!cancelled && d.pax > 0 && d.transfers.filter((t) => !t.drivers.length).map((t) => <span class="tag-warn">No driver {t.label.toLowerCase()}</span>)}
+									{!cancelled && missingPickup(d) > 0 && <span class="tag-warn">{missingPickup(d)} without pickup place</span>}
+								</Tag>
+							);
+						})}
+					</section>
+				))}
+			</div>
+		) : (
+			<div class="space-y-3">
+				{schedule.length === 0 && <p class="panel text-stone-700">No departures on this day.</p>}
+				{schedule.map((d) => <DepartureCard departure={d} link={mayOpen(d)} />)}
+			</div>
+		)
+	}
+</Layout>

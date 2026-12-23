@@ -1,0 +1,74 @@
+---
+import { asc } from 'drizzle-orm';
+import ReservationTable from '../../components/ReservationTable.svelte';
+import { db } from '../../db/client';
+import { activities, BOOKING_STATUSES, channels } from '../../db/schema';
+import { listBookings } from '../../domain/bookings';
+import Layout from '../../layouts/Layout.astro';
+import { formatDate } from '../../lib/dates';
+import { filterFrom } from './_filter';
+
+const filter = filterFrom(Astro.url.searchParams);
+const [{ rows, truncated }, activityList, channelList] = await Promise.all([
+	listBookings(db, filter),
+	db.select().from(activities).orderBy(asc(activities.name)),
+	db.select().from(channels).orderBy(asc(channels.name)),
+]);
+const groups = [...Map.groupBy(rows, (r) => `${r.date ? formatDate(r.date) : 'No date'} ${r.startTime ?? ''} ${r.activity ?? 'Activity not decided'}`)];
+---
+
+<Layout title="Reservations" wide>
+	<div class="flex items-center justify-between gap-2">
+		<h1 class="text-xl font-bold">Reservations</h1>
+		<a href={`/bookings/export.csv${Astro.url.search}`} class="btn-plain" download>Export CSV</a>
+	</div>
+	<form method="get" class="grid grid-cols-2 items-end gap-2 md:flex md:flex-wrap">
+		<label class="label">From<input type="date" name="from" value={filter.from} class="field" /></label>
+		<label class="label">To<input type="date" name="to" value={filter.to} class="field" /></label>
+		<label class="label">
+			Activity
+			<select name="activity" class="field"><option value="">All</option>{activityList.map((a) => <option value={a.id} selected={a.id === filter.activityId}>{a.name}</option>)}</select>
+		</label>
+		<label class="label">
+			Status
+			<select name="status" class="field"><option value="">All</option>{BOOKING_STATUSES.map((s) => <option selected={s === filter.status}>{s}</option>)}</select>
+		</label>
+		<label class="label">
+			Source
+			<select name="channel" class="field"><option value="">All</option>{channelList.map((c) => <option value={c.id} selected={c.id === filter.channelId}>{c.name}</option>)}</select>
+		</label>
+		<label class="label">Search<input type="search" name="q" value={filter.q} class="field" placeholder="Name, phone, note" /></label>
+		<button class="btn col-span-2">Show</button>
+	</form>
+	{truncated && <p class="warn">Only the first 1000 reservations are shown. Choose a shorter period.</p>}
+	{rows.length === 0 && <p class="panel text-stone-700">No reservations match.</p>}
+
+	{
+		rows.length > 0 && (
+			<>
+				<div class="hidden space-y-2 md:block">
+					<ReservationTable client:load rows={rows} channels={channelList.filter((c) => c.active)} />
+				</div>
+				<div class="space-y-4 md:hidden">
+					{groups.map(([heading, list]) => (
+						<section class="space-y-2">
+							<h2 class="font-bold">{heading}</h2>
+							{list.map((r) => (
+								<a href={`/bookings/${r.id}`} class="panel flex min-h-12 items-center gap-3 py-2">
+									<span class="min-w-0 flex-1">
+										<span class="block truncate font-semibold">{r.contactName}</span>
+										<span class="flex flex-wrap gap-1">
+											{r.status !== 'confirmed' && <span class="tag">{r.status}</span>}
+											{r.missing > 0 && <span class="tag-warn">{r.missing} missing details</span>}
+										</span>
+									</span>
+									<span class="text-lg font-bold">{r.pax}</span>
+								</a>
+							))}
+						</section>
+					))}
+				</div>
+			</>
+		)
+	}
+</Layout>

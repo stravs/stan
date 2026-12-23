@@ -1,0 +1,1 @@
+ALTER TABLE `pickups` ADD `dropoff` text DEFAULT '' NOT NULL;

@@ -1,0 +1,37 @@
+@import 'tailwindcss' source('../');
+
+@custom-variant desk (@media (min-width: 901px) and (min-height: 640px));
+
+@theme inline {
+  --font-sans: var(--font-overpass);
+}
+@theme {
+  --color-bg: light-dark(#ffffff, #0c2326);
+  --color-ink: light-dark(#10292b, #eef7f5);
+  --color-soft: light-dark(#4a6163, #a9c3c2);
+  --color-line: light-dark(#c6d6d5, #2c4a4d);
+  --color-wash: light-dark(#e2f4f3, #12353a);
+  --color-on: light-dark(#075e66, #8fe3e1);
+  --color-onink: light-dark(#ffffff, #08282b);
+  --color-water: #0e8f97;
+  --color-deep: #075e66;
+  --color-night: #10292b;
+  --color-red: #d3261c;
+  --ease-ride: cubic-bezier(0.45, 0.05, 0.3, 1);
+  --animate-bob: bob 2.6s ease-in-out infinite;
+  --animate-flow: flow 3.5s linear infinite;
+  --animate-fire: fire 0.7s ease-in-out infinite alternate;
+  --animate-drop: drop 0.25s ease-out;
+  @keyframes bob {
+    50% { transform: translateY(calc(-3px * var(--w, 1))) rotate(calc(-1.6deg * var(--w, 1))); }
+  }
+  @keyframes flow {
+    to { transform: translateX(80px); }
+  }
+  @keyframes fire {
+    to { transform: scale(0.9, 1.12); }
+  }
+  @keyframes drop {
+    from { transform: translateY(-14px) scale(1.06); opacity: 0; }
+  }
+}

@@ -1,0 +1,30 @@
+---
+import { db } from '../db/client';
+import { listBookings } from '../domain/bookings';
+import Layout from '../layouts/Layout.astro';
+import { formatDate, today } from '../lib/dates';
+
+const { rows } = await listBookings(db, { status: 'inquiry' });
+---
+
+<Layout title="Inquiries">
+	<div class="flex items-center justify-between">
+		<h1 class="text-xl font-bold">Inquiries</h1>
+		<a href="/bookings/new?inquiry" class="btn">+ Inquiry</a>
+	</div>
+	<p class="text-stone-700">Inquiries do not take places. Open one and choose “Confirmed” to book it.</p>
+	{rows.length === 0 && <p class="panel">No open inquiries.</p>}
+	{
+		rows.map((r) => (
+			<a href={`/bookings/${r.id}`} class="panel flex items-center gap-4 hover:border-river-600">
+				<span class="min-w-0 flex-1">
+					<span class="block font-bold">{r.contactName}</span>
+					<span class="block">{r.date ? formatDate(r.date) : 'No date'} · {r.activity ?? 'Activity not decided'}</span>
+					{r.notes && <span class="block truncate text-stone-700">{r.notes}</span>}
+					{r.date && r.date < today() && <span class="tag-warn">Date has passed</span>}
+				</span>
+				<span class="text-xl font-bold">{r.pax}</span>
+			</a>
+		))
+	}
+</Layout>

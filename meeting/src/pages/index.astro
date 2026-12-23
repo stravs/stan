@@ -1,0 +1,58 @@
+---
+import { Font } from 'astro:assets';
+import '../styles/global.css';
+
+export const prerender = true;
+
+const layer = 'absolute top-0 left-0 h-full transition-transform duration-[1.6s] ease-ride will-change-transform [&>svg]:h-full';
+const fade = 'transition-opacity duration-[1.4s]';
+const arrow = 'min-h-13 flex-none px-4 text-[22px] font-semibold hover:bg-white/12 disabled:opacity-35';
+const action = 'min-h-[46px] rounded-lg border-2 border-line px-[18px] pt-[5px] pb-[3px] font-extrabold';
+---
+<!doctype html>
+<html lang="sl" class="h-full scheme-light-dark **:[button]:cursor-pointer **:focus-visible:outline-3 **:focus-visible:outline-offset-2 **:focus-visible:outline-red motion-reduce:**:animate-none! motion-reduce:**:transition-none!">
+  <head>
+    <meta charset="utf-8" />
+    <title>Adventure Rafting</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <Font cssVariable="--font-overpass" />
+  </head>
+  <body class="min-h-full bg-bg font-sans text-[17px]/[1.45] text-ink">
+    <section id="scene" aria-label="Ilustrirana pot" class="relative h-[clamp(200px,30svh,340px)] overflow-hidden bg-[#9fd8ea] transition-colors duration-[1.4s] max-[900px]:h-[clamp(174px,24svh,260px)]">
+      <div id="sun" class="absolute size-[74px] rounded-full transition-all duration-[1.4s]"></div>
+      <div id="stars" class:list={['absolute inset-0 bg-[radial-gradient(#fff_1.2px,transparent_1.6px),radial-gradient(#fff_1px,transparent_1.5px)] bg-size-[130px_90px,170px_120px] bg-position-[0_0,50px_40px] opacity-0', fade]}></div>
+      <div id="glow" class:list={['absolute inset-0 bg-linear-to-b from-transparent from-20% to-white/60', fade]}></div>
+      <div id="far" class={layer}></div>
+      <div id="world" class={layer}></div>
+      <div id="night" class:list={['pointer-events-none absolute inset-0 bg-[#0a1f45] opacity-0', fade]}></div>
+      <div id="front" class:list={[layer, 'w-px']}></div>
+      <header id="title" class="absolute top-4 left-[max(3vw,16px)] z-3 text-[#0b2f33] transition-colors duration-[1.4s]">
+        <h1 class="text-[clamp(26px,3.4vw,46px)]/[1.05] font-black max-sm:text-[clamp(18px,5.5vw,26px)]">Adventure Rafting</h1>
+      </header>
+    </section>
+    <nav hidden aria-label="Postaje" class="sticky top-0 z-5 flex items-center bg-deep px-[max(3vw-12px,4px)] text-white **:focus-visible:-outline-offset-4! **:focus-visible:outline-white! **:aria-[current=step]:focus-visible:outline-red!">
+      <button id="prev" aria-label="Nazaj" class={arrow}>‹</button>
+      <span id="progress" aria-live="polite" class="px-2 font-bold whitespace-nowrap max-lg:flex-1 max-lg:text-center"></span>
+      <ol id="rail" class="flex flex-1 overflow-x-auto [scrollbar-width:none] max-lg:hidden"></ol>
+      <button id="next" aria-label="Naprej" class={arrow}>›</button>
+    </nav>
+    <main id="panel" tabindex="-1" class="w-full px-[max(4vw,16px)] py-7 outline-none! sm:py-10 lg:px-[3vw]"></main>
+    <div id="toast" hidden class="fixed bottom-5 left-1/2 z-9 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-night py-1.5 pr-2 pl-[18px] text-white ring-2 ring-white">
+      <span role="status"></span><button class="min-h-11 rounded-md bg-white px-3.5 py-1 font-extrabold text-night">Razveljavi</button>
+    </div>
+    <dialog id="dlg" aria-labelledby="dlgh" class="m-auto max-h-[88vh] w-[min(760px,94vw)] rounded-xl bg-bg p-6 text-ink backdrop:bg-[#04191bcc]">
+      <h2 id="dlgh" class="mb-[22px] text-[clamp(25px,2.5vw,36px)]/[1.12] font-extrabold">Tvoji odgovori</h2>
+      <pre id="out" tabindex="0" class="max-h-[52vh] overflow-auto rounded-lg bg-wash p-4 font-sans text-base/normal wrap-anywhere whitespace-pre-wrap"></pre>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button id="copy" class="min-h-[46px] rounded-lg border-2 border-on bg-on px-[18px] pt-[5px] pb-[3px] font-extrabold text-onink">Kopiraj besedilo</button>
+        <button id="file" class={action}>Shrani kot datoteko</button>
+        <button id="close" class={action}>Zapri</button>
+        <button id="wipe" class={action}>Izbriši odgovore</button>
+      </div>
+    </dialog>
+    <script>
+      import '../board.js';
+    </script>
+  </body>
+</html>

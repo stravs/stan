@@ -1,0 +1,94 @@
+---
+import DayNav from '../components/DayNav.astro';
+import DepartureCard from '../components/DepartureCard.astro';
+import PickupCard from '../components/PickupCard.astro';
+import { db } from '../db/client';
+import { getSchedule, missingPickup, openStops, type ScheduledDeparture, stopsOf, worksOn } from '../domain/departures';
+import { canManage } from '../domain/permissions';
+import { findConflicts, listAvailability } from '../domain/staff';
+import Layout from '../layouts/Layout.astro';
+import { addDays, dateParam, formatDate, timeNow } from '../lib/dates';
+
+const user = Astro.locals.user;
+const manager = canManage(user);
+const works = user.isGuide || user.isDriver;
+const mine = !manager || (works && Astro.url.searchParams.has('mine'));
+const date = dateParam(Astro.url.searchParams.get('date'));
+
+const schedule = await getSchedule(db, date, mine ? addDays(date, 14) : date);
+const onIt = (d: ScheduledDeparture) => worksOn(d, user.id);
+const visible = mine ? schedule.filter(onIt) : schedule;
+const departures = visible.filter((d) => d.date === date);
+// Drivers get their stops one by one. The office sees them inside each transfer.
+const pickups = mine ? departures.filter((d) => d.status === 'scheduled').flatMap((d) => stopsOf(d, user.id)) : [];
+
+// One timeline, because the same person may drive and guide on one day.
+const timeline = [
+	...departures.map((departure) => ({ time: departure.startTime, departure, pickup: null })),
+	...pickups.map((pickup) => ({ time: pickup.time, departure: null, pickup })),
+].sort((a, b) => a.time.localeCompare(b.time));
+
+const upcoming = mine ? schedule.filter((d) => d.date > date && d.status === 'scheduled' && onIt(d)) : [];
+
+const problems = mine
+	? []
+	: [
+			...schedule.filter((d) => d.status === 'cancelled' && d.bookingCount > 0).map((d) => ({ href: `/departures/${d.id}`, text: `${d.startTime} ${d.activity} is cancelled: ${d.bookingCount} bookings to move` })),
+			...schedule.filter((d) => d.status === 'scheduled' && d.pax > d.capacity).map((d) => ({ href: `/departures/${d.id}`, text: `${d.startTime} ${d.activity} is overbooked: ${d.pax} of ${d.capacity}` })),
+			...schedule.filter((d) => d.status === 'scheduled' && d.pax > 0 && !d.guides.length).map((d) => ({ href: `/departures/${d.id}`, text: `${d.startTime} ${d.activity} has no guide` })),
+			...schedule
+				.filter((d) => d.status === 'scheduled' && d.pax > 0)
+				.flatMap((d) => d.transfers.filter((t) => !t.drivers.length).map((t) => ({ href: `/transfers?date=${date}`, text: `${t.start} ${d.activity}: no driver ${t.label.toLowerCase()}` }))),
+			...schedule.filter((d) => d.status === 'scheduled' && missingPickup(d) > 0).map((d) => ({ href: `/transfers?date=${date}`, text: `${d.startTime} ${d.activity}: ${missingPickup(d)} people without a pickup place` })),
+			...schedule.filter((d) => openStops(d).length).map((d) => ({ href: `/transfers?date=${date}`, text: `${d.startTime} ${d.activity}: choose the van for ${openStops(d).length} stops` })),
+			...schedule.flatMap((d) => d.pickups).filter((p) => p.needsReview).map((p) => ({ href: `/bookings/${p.bookingId}`, text: `${p.contactName}: booking moved, check the pickup time` })),
+			...findConflicts(schedule, await listAvailability(db, date, date)).map((c) => ({ href: `/team?date=${date}`, text: c.message })),
+			...schedule.filter((d) => d.status === 'scheduled' && d.missing > 0).map((d) => ({ href: `/departures/${d.id}`, text: `${d.startTime} ${d.activity}: details missing for ${d.missing}` })),
+		];
+---
+
+<Layout title="Today">
+	<DayNav date={date} params={mine && manager ? { mine: '1' } : {}} />
+	{
+		manager && works && (
+			<div class="flex gap-2">
+				<a href={`/?date=${date}`} class:list={['btn-plain flex-1', !mine && 'border-river-600 bg-river-100']}>Everyone</a>
+				<a href={`/?date=${date}&mine=1`} class:list={['btn-plain flex-1', mine && 'border-river-600 bg-river-100']}>My work</a>
+			</div>
+		)
+	}
+	{
+		problems.length > 0 && (
+			<section class="warn">
+				<h2 class="font-bold">To fix ({problems.length})</h2>
+				<ul>
+					{problems.map((p) => (
+						<li>
+							<a href={p.href} class="flex min-h-11 items-center underline">{p.text}</a>
+						</li>
+					))}
+				</ul>
+			</section>
+		)
+	}
+	{timeline.length === 0 && <p class="panel text-stone-700">{mine ? 'You have no work on this day.' : 'No departures on this day.'}</p>}
+	<div class="space-y-3">
+		{timeline.map((item) => (item.departure ? <DepartureCard departure={item.departure} link /> : <PickupCard pickup={item.pickup!} />))}
+	</div>
+	{
+		mine && (
+			<section class="space-y-2">
+				<h2 class="font-bold">Next two weeks</h2>
+				{upcoming.length === 0 && <p class="text-stone-700">Nothing assigned yet.</p>}
+				{upcoming.map((d) => (
+					<a href={`/?date=${d.date}${manager ? '&mine=1' : ''}`} class="panel flex min-h-12 items-center justify-between gap-3 py-2">
+						<span class="font-semibold">{formatDate(d.date)} {d.startTime}</span>
+						<span class="min-w-0 flex-1 truncate">{d.activity}</span>
+						<span>{d.pax} people</span>
+					</a>
+				))}
+			</section>
+		)
+	}
+	<p class="text-center text-sm text-stone-600">Loaded at {timeNow()}</p>
+</Layout>

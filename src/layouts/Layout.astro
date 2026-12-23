@@ -1,0 +1,112 @@
+---
+import '../styles/global.css';
+import { canManage, canSeeReports } from '../domain/permissions';
+
+interface Props {
+	title: string;
+	/** Use the full window width, for the reservation table. */
+	wide?: boolean;
+}
+const { title, wide = false } = Astro.props;
+const user = Astro.locals.user;
+const manager = user && canManage(user);
+const path = Astro.url.pathname;
+
+const link = (href: string, label: string) => ({ href, label, current: href === '/' ? path === '/' : path.startsWith(href) });
+const all = manager
+	? [
+			link('/', 'Today'),
+			link('/calendar', 'Calendar'),
+			link('/bookings', 'Reservations'),
+			link('/inquiries', 'Inquiries'),
+			link('/transfers', 'Transfers'),
+			link('/team', 'Team'),
+			link('/activities', 'Activities'),
+			...(canSeeReports(user) ? [link('/reports', 'Reports')] : []),
+			...(user.isAdmin ? [link('/settings', 'Settings')] : []),
+			link('/account', 'Account'),
+		]
+	: [link('/', 'Today'), link('/calendar', 'Schedule'), link('/team', 'Team'), link('/account', 'Account')];
+const bar = manager ? [all[0], all[1], null, all[4]] : all;
+const more = manager ? all.filter((item) => !bar.includes(item)) : [];
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" content="#0a3533" />
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/icon-192.png" />
+		<title>{title} · Rafting Bled</title>
+	</head>
+	<body class="min-h-dvh bg-stone-100 text-stone-900 md:flex">
+		{
+			user && (
+				<nav aria-label="Main" class="sticky top-0 hidden h-dvh w-48 shrink-0 flex-col gap-1 bg-river-900 p-3 text-white md:flex">
+					<p class="px-3 py-2 font-bold">Rafting Bled</p>
+					{manager && (
+						<a href="/bookings/new" class="btn mb-2">
+							+ Reservation
+						</a>
+					)}
+					{all.map((item) => (
+						<a href={item.href} aria-current={item.current ? 'page' : undefined} class="rounded-lg px-3 py-2 font-medium hover:bg-river-700 aria-[current]:bg-white aria-[current]:text-river-900">
+							{item.label}
+						</a>
+					))}
+				</nav>
+			)
+		}
+		<main class:list={['mx-auto w-full min-w-0 space-y-4 p-4 pb-28 md:p-6', !wide && 'max-w-4xl']}>
+			<p id="offline" role="status" class="warn" hidden>No connection. You see the last loaded version and cannot save changes.</p>
+			<slot />
+		</main>
+		{
+			user && (
+				<nav aria-label="Main" class="fixed inset-x-0 bottom-0 flex border-t border-stone-300 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+					{bar.map((item) =>
+						item ? (
+							<a href={item.href} aria-current={item.current ? 'page' : undefined} class="flex min-h-14 flex-1 items-center justify-center text-sm font-semibold text-stone-600 aria-[current]:text-river-600 aria-[current]:underline aria-[current]:decoration-2 aria-[current]:underline-offset-8">
+								{item.label}
+							</a>
+						) : (
+							<a href="/bookings/new" class="flex min-h-14 flex-1 items-center justify-center bg-river-600 text-sm font-bold text-white">
+								+ Add
+							</a>
+						),
+					)}
+					{more.length > 0 && (
+						<button popovertarget="more" class="min-h-14 flex-1 text-sm font-semibold text-stone-600">
+							More
+						</button>
+					)}
+				</nav>
+			)
+		}
+		{
+			more.length > 0 && (
+				<div id="more" popover class="inset-x-0 top-auto bottom-0 m-0 w-full max-w-none rounded-t-2xl border-t border-stone-300 bg-white p-4 pb-8 backdrop:bg-black/40">
+					{more.map((item) => (
+						<a href={item.href} class="flex min-h-12 items-center border-b border-stone-200 text-lg font-medium">
+							{item.label}
+						</a>
+					))}
+				</div>
+			)
+		}
+		<script>
+			import { enhanceForms } from '../lib/forms';
+
+			enhanceForms();
+			const offline = document.getElementById('offline')!;
+			const show = () => (offline.hidden = navigator.onLine);
+			addEventListener('online', show);
+			addEventListener('offline', show);
+			show();
+			if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js');
+		</script>
+	</body>
+</html>
