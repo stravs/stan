@@ -15,7 +15,7 @@ Local runs do not send real email. The email is written to `.cloudflare/tmp/emai
 ## Deploy
 
 Needs a domain on Cloudflare to send from. Free plan is enough.
-For Workers Builds, set `MAIL_FROM` to an address on that domain in the build environment before running `npx cf build`.
+Workers Builds uses `anze@kompozitor.si` by default. To change it, set `MAIL_FROM` in the build environment before running `npx cf build`.
 
 1. Dashboard > Compute > Email Service > Email Sending > Onboard Domain.
 2. On the free plan, verify stravs.a@gmail.com under Email Routing > Destination Addresses. The Worker can send only to this address.

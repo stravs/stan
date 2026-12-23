@@ -12,7 +12,7 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       EMAIL: bindings.sendEmail({ destinationAddress: recipient }),
       RECIPIENT: bindings.text(recipient),
-      SENDER: bindings.text(process.env.MAIL_FROM ?? ''),
+      SENDER: bindings.text(process.env.MAIL_FROM || 'anze@kompozitor.si'),
       SEND_LIMIT: bindings.rateLimit({ namespace: '1001', simple: { limit: 5, period: 60 } }),
     },
     observability: { enabled: true },
